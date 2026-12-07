@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "ReWear",
+    "slug": "rewear-marketplace",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#1B4332",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.cse327.rewear",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ReWear requires camera access so sellers can take actual, contemporary photos of items and buyers can attach photographic complaint evidence.",
+        "NSPhotoLibraryUsageDescription": "ReWear requires photo library access to upload product photos and complaint evidence."
+      }
+    },
+    "android": {
+      "package": "com.cse327.rewear",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#1B4332"
+      }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow ReWear to access your photos to upload product listings and complaint evidence.",
+          "cameraPermission": "Allow ReWear to use your camera to capture contemporary photos of pre-loved fashion items."
+        }
+      ]
+    ]
+  }
+}
