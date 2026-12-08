@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Session } from '@supabase/supabase-js';
+import { Alert } from 'react-native';
+import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '../config/supabase';
 import { UserProfile } from '../types/models';
 
@@ -21,15 +22,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchUserProfile = async (userId: string) => {
-    const { data, error } = await supabase
+  const fetchOrCreateUserProfile = async (authUser: User) => {
+    const { data } = await supabase
       .from('users')
       .select('*')
-      .eq('user_id', userId)
+      .eq('user_id', authUser.id)
+      .maybeSingle();
+
+    if (data) {
+      setProfile(data as UserProfile);
+      return;
+    }
+
+    // Auto-create the public.users row if the DB trigger didn't run
+    const { data: created, error: upsertError } = await supabase
+      .from('users')
+      .upsert({
+        user_id: authUser.id,
+        full_name: authUser.user_metadata?.full_name || 'ReWear Member',
+        email: authUser.email || '',
+        phone_number: authUser.user_metadata?.phone_number || '',
+        role: 'user',
+      })
+      .select()
       .single();
 
-    if (!error && data) {
-      setProfile(data as UserProfile);
+    if (upsertError) {
+      Alert.alert('Profile Sync Error', upsertError.message);
+      return;
+    }
+
+    if (created) {
+      setProfile(created as UserProfile);
     }
   };
 
@@ -37,7 +61,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     supabase.auth.getSession().then(({ data: { session: activeSession } }) => {
       setSession(activeSession);
       if (activeSession?.user) {
-        fetchUserProfile(activeSession.user.id).finally(() => setLoading(false));
+        fetchOrCreateUserProfile(activeSession.user).finally(() => setLoading(false));
       } else {
         setLoading(false);
       }
@@ -46,7 +70,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       if (nextSession?.user) {
-        fetchUserProfile(nextSession.user.id);
+        fetchOrCreateUserProfile(nextSession.user);
       } else {
         setProfile(null);
       }
@@ -61,7 +85,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password,
     });
     if (error) throw new Error(error.message);
-    if (data.user) await fetchUserProfile(data.user.id);
+    if (data.user) {
+      setSession(data.session);
+      await fetchOrCreateUserProfile(data.user);
+    }
   };
 
   const signUp = async (fullName: string, email: string, phone: string, password: string) => {
@@ -76,9 +103,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       },
     });
     if (error) throw new Error(error.message);
+    if (!data.session) {
+      throw new Error(
+        'Email confirmation is still enabled in Supabase. Turn off "Confirm email" in Authentication -> Providers -> Email.'
+      );
+    }
     if (data.user) {
-      // Wait briefly for DB trigger on_auth_user_created to insert row
-      setTimeout(() => fetchUserProfile(data.user!.id), 600);
+      setSession(data.session);
+      await fetchOrCreateUserProfile(data.user);
     }
   };
 
@@ -89,7 +121,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const refreshProfile = async () => {
-    if (session?.user) await fetchUserProfile(session.user.id);
+    if (session?.user) await fetchOrCreateUserProfile(session.user);
   };
 
   const updateProfile = async (fullName: string, phoneNumber: string) => {
@@ -100,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .eq('user_id', profile.user_id);
 
     if (error) throw new Error(error.message);
-    await fetchUserProfile(profile.user_id);
+    if (session?.user) await fetchOrCreateUserProfile(session.user);
   };
 
   return (
